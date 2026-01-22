@@ -13,12 +13,35 @@ struct Rect {
 
 using BoardId = uuid;
 
+// todo: make a class
 struct BoardView {
     BoardId id;
     Vec2<size_t> origin;
     std::vector<std::vector<TileSprite>> tiles{};
 
     BoardView() = default;
+
+    std::optional<TileSprite> GetTile(Vec2<size_t> pos) const {
+        Vec2<long long> tar {static_cast<Vec2<long long>>(pos - origin)};
+        Vec2<size_t> size = GetSize();
+        if (tar.x < 0 || static_cast<size_t>(tar.x) >= size.x
+                || tar.y < 0 || static_cast<size_t>(tar.y) >= size.y) {
+            return {};
+        }
+        return tiles[tar.x][tar.y];
+    }
+
+    Vec2<size_t> GetOrigin() const { return origin; }
+    Vec2<size_t> GetBounds() const {
+        Vec2<size_t> rec {origin + GetSize() - Vec2<size_t>{1,1}};
+        return rec;
+    }
+
+    Vec2<size_t> GetSize() const {
+        // returns size_x, size_y 
+        if (tiles.size() == 0) return {0, 0};
+        return {tiles.size(), tiles[0].size()};
+    }
 };
 
 class Board {

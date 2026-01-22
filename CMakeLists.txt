@@ -9,7 +9,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(NOTCURSES REQUIRED notcurses)
 
-file(GLOB_RECURSE SRC_FILES src/*.cpp)
+file(GLOB_RECURSE SRC_FILES CONFIGE_DEPENDS src/*.cpp)
 add_executable(${TARGET_MAIN} ${SRC_FILES})
 
 target_include_directories(${TARGET_MAIN} PRIVATE "include")
@@ -25,4 +25,14 @@ target_include_directories(${TARGET_MAIN} PRIVATE lib/asio/include)
 target_include_directories(${TARGET_MAIN} PRIVATE ${NOTCURSES_INCLUDE_DIRS})
 target_link_libraries(${TARGET_MAIN} PRIVATE ${NOTCURSES_LIBRARIES})
 
-target_compile_options(${TARGET_MAIN} PRIVATE -Wall -Wextra -Werror)
+set(LMDB_DIR ${CMAKE_SOURCE_DIR}/lib/lmdb/libraries/liblmdb)
+set(LMDBXX_DIR ${CMAKE_SOURCE_DIR}/lib/lmdbxx)
+add_library(lmdb STATIC IMPORTED)
+set_target_properties(lmdb PROPERTIES
+    IMPORTED_LOCATION ${LMDB_DIR}/liblmdb.a
+    INTERFACE_INCLUDE_DIRECTORIES ${LMDB_DIR}
+)
+target_include_directories(${TARGET_MAIN} PRIVATE ${LMDBXX_DIR})
+target_link_libraries(${TARGET_MAIN} PRIVATE lmdb)
+
+# target_compile_options(${TARGET_MAIN} PRIVATE -Wall -Wextra -Werror)

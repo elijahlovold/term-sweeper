@@ -4,23 +4,26 @@
 #include <ncpp/NotCurses.hh>
 #include <notcurses/notcurses.h>
 
-#define MINE_SPRITE '*'
 #define MINE_COLOR 0xff0000
-
-#define FLAGGED_SPRITE 'F'
 #define FLAGGED_COLOR 0xdef204
-
-#define HIDDEN_SPRITE '#'
 #define WHITE 0xffffff
 
+// change to config...
+enum class Sprite: char {
+    HIDDEN = '#',
+    MINE = '*',
+    FLAGGED = 'F',
+    UNKNOWN = '?',
+};
+
 typedef struct {
-    char symbol;
+    char sprite;
     uint32_t color;
 } TileSprite;
 
 inline constexpr uint32_t ADJ_COLORS[] = {
     0x0000ff, // 1 – blue
-    0x008200, // 2 – green
+    0x00f200, // 2 – green
     0xff0000, // 3 – red
     0x000084, // 4 – dark blue
     0x840000, // 5 – dark red
@@ -40,18 +43,18 @@ public:
     };
 
     TileSprite GetSprite() {
-        char sprite = HIDDEN_SPRITE;
+        char sprite {static_cast<char>(Sprite::HIDDEN)};
         uint32_t color = WHITE;
 
         if (!is_revealed) {
             if (is_flagged) {
-                sprite = FLAGGED_SPRITE;
+                sprite = static_cast<char>(Sprite::FLAGGED);
                 color = FLAGGED_COLOR;
             }
         }
         else {
             if (is_mine) {
-                sprite = MINE_SPRITE;
+                sprite = static_cast<char>(Sprite::MINE);
                 color = MINE_COLOR;
             }
             else if (num_adjacent > 0 && num_adjacent < 9) {

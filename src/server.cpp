@@ -1,45 +1,87 @@
 #include "server.h"
 
+#include "config_controller.h"
 #include "iface_server.h"
 #include "iface_client.h"
-
-#include "plog/Log.h"
 
 #include <random>
 #include <variant>
 
-void Server::Run() {
+void Server::RunLocal(TransportLocal& t) {
+    while(local_running) {
+        ClientRequest cmd = t.recv_from_client_blocking();
+        HandleRequest(std::move(cmd), &t);
+    }
+}
+
+void Server::RunRemote(int port) {
+    acceptor = {io, asio::ip::tcp::endpoint(asio::ip::tcp::v4(), port)}, 
+    AcceptNewClient();
+    io.run();
+}
+
+void Server::AcceptNewClient() {
+    acceptor.value().async_accept([this](asio::error_code ec, asio::ip::tcp::socket client){
+        if (!ec) {
+            PLOGD << "Accepted client";
+            transports.push_back(std::make_unique<TransportRemote>(std::move(client)));
+            StartReceive(transports.back().get());
+        }
+        AcceptNewClient(); // keep accepting
+    });
+}
+
+void Server::StartReceive(TransportABC* t) {
+    asio::post(io, [t, this]() {
+        if (auto req {t->recv_from_client()}) { // non-blocking
+            if (!HandleRequest(std::move(*req), t)) {
+                auto it = std::find_if(transports.begin(), transports.end(),
+                    [t](const auto& uptr) { return uptr.get() == t; });
+                if (it != transports.end()) {
+                    transports.erase(it);
+                }
+                PLOGD << "Disconnect client";
+                return; // do NOT schedule next StartReceive
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        StartReceive(t); // schedule next read
+    });
+}
+
+
+bool Server::HandleRequest(const ClientRequest&& request, TransportABC* transport) {
     struct Handler {
         Server& server;
+        TransportABC& transport;
 
         void operator()([[maybe_unused]] const ClientInit& _) const {}
 
         void operator()([[maybe_unused]] const ClientQuit& _) const {
-            server.running = false;
-            server.SendResponse(ServerGameEnd{false});
+            transport.send_to_client(ServerGameEnd{false});
         }
 
         void operator()(const ClientNewGame& p) const {
             BoardId id = GenUuid64();
             server.boards.insert({id, Board{id, p.size, p.num_mines, p.seed}});
-            server.SendResponse(ServerBoard{server.boards.at(id).GetBoardView()});
+            transport.send_to_client(ServerBoard{server.boards.at(id).GetBoardView()});
         }
 
         void operator()([[maybe_unused]] const ClientLoad& p) const {
             // Board board = Board::FromFile(p.file_name);
             // server.boards.insert({board.GetId(), std::move(board)});
-            server.SendResponse(ServerGeneric{true});
+            transport.send_to_client(ServerGeneric{true});
         }
 
         void operator()(const ClientSave& p) const {
             std::optional<BoardId> board_id = server.GetPlayerBoard(p.player_id);
             if (!board_id) return;
             server.boards.at(*board_id).SaveFile(p.file_name);
-            server.SendResponse(ServerGeneric{true});
+            transport.send_to_client(ServerGeneric{true});
         }
 
         void operator()([[maybe_unused]] const ClientGetPlayers& _) const {
-            server.SendResponse(ServerPlayers{server.GetPlayersView()});
+            transport.send_to_client(ServerPlayers{server.GetPlayersView()});
         }
 
         void operator()([[maybe_unused]] const ClientGetPlayerBoards& p) const {
@@ -54,7 +96,7 @@ void Server::Run() {
             if (foo) {
                 PLOGD << "Setting player " << p.player_id << " active board to: " << foo.value();
             }
-            server.SendResponse(ServerBoard{board_views[0]});
+            transport.send_to_client(ServerBoard{board_views[0]});
         }
 
         void operator()(const ClientSelectBoard& p) const {
@@ -66,21 +108,21 @@ void Server::Run() {
         }
 
         void operator()(const ClientGetBoard& p) const {
-            server.SendResponse(ServerBoard{server.boards.at(p.board_id).GetBoardView()});
+            transport.send_to_client(ServerBoard{server.boards.at(p.board_id).GetBoardView()});
         }
 
         void operator()(const ClientDeltaPlayer& p) const {
             if (!server.DeltaPlayer(p.player_id, p.delta)) {
                 PLOGE << "Client: " << p.player_id << " failed to delta";
             }
-            server.SendResponse(ServerPlayers{server.GetPlayersView()});
+            transport.send_to_client(ServerPlayers{server.GetPlayersView()});
         }
 
         void operator()(const ClientMovePlayer& p) const {
             if (!server.MovePlayer(p.player_id, p.pos)) {
                 PLOGE << "Client: " << p.player_id << " failed to move";
             }
-            server.SendResponse(ServerPlayers{server.GetPlayersView()});
+            transport.send_to_client(ServerPlayers{server.GetPlayersView()});
         }
 
         void operator()(const ClientReveal& p) const {
@@ -92,10 +134,10 @@ void Server::Run() {
             server.players.at(p.player_id).IncRevealed();
             Board& board = server.boards.at(*board_id);
             std::optional game_end = board.Reveal(p.pos);
+            transport.send_to_client(ServerBoard{board.GetBoardView()});
             if (game_end) {
-                server.SendResponse(ServerGameEnd{*game_end});
+                transport.send_to_client(ServerGameEnd{*game_end});
             }
-            server.SendResponse(ServerBoard{board.GetBoardView()});
         }
 
         void operator()(const ClientToggleFlag& p) const {
@@ -107,33 +149,31 @@ void Server::Run() {
             server.players.at(p.player_id).IncFlagged();
             Board& board = server.boards.at(*board_id);
             board.ToggleFlag(p.pos);
-            server.SendResponse(ServerBoard{board.GetBoardView()});
+            transport.send_to_client(ServerBoard{board.GetBoardView()});
         }
     };
-    while(running) {
-        ClientRequest cmd = transport.recv_from_client_blocking();
-        std::visit(Handler{*this}, cmd);
-    }
+    PLOGD << "Recieved request from client: " << request.index();
+    std::visit(Handler{*this, *transport}, request);
+    return true;
 }
 
 // TODO:
 BoardId Server::NewBoard() {
     BoardId id = GenUuid64();
-    boards.insert({id, Board{id, {20, 20}, 15, std::random_device{}()}});
+
+    ConfigController& config = ConfigController::getInstance();
+    size_t grid_size {static_cast<size_t>(config.getLong("SERVER/BOARD", "grid_size", 20))};
+    size_t n_mines {static_cast<size_t>(config.getLong("SERVER/BOARD", "n_mines", 35))};
+
+    boards.insert({id, Board{id, {grid_size, grid_size}, n_mines, std::random_device{}()}});
+    PLOGD << "Board added: " << id;
     return id;
 }
-
-// BoardView Server::GetBoardView(BoardId id) {
-//     return boards[id].GetBoard();
-// }
-//
-// BoardView Server::GetBoardView(BoardId id, Rect v) {
-//     return boards[id].GetBoard(v);
-// }
 
 PlayerId Server::NewPlayer() {
     PlayerId id = GenUuid64();
     players.insert({id, Player{id}});
+    PLOGD << "Player added: " << id;
     return id;
 }
 
@@ -167,7 +207,7 @@ bool Server::DeltaPlayer(PlayerId id, Vec2<int> delta) {
 
 bool Server::MovePlayer([[maybe_unused]] PlayerId id, [[maybe_unused]] Vec2<size_t> pos) {
     // if (!ValidatePlayer(id) || !board.ValidateCoords(pos)) return false;
-    // players.at(id).MovePlayer(pos);
-    // return true;
+    if (!ValidatePlayer(id)) return false;
+    players.at(id).MovePlayer(pos);
     return true;
 }

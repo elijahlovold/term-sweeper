@@ -1,13 +1,23 @@
 #include "board.h"
+#include "config_controller.h"
 
 #include <algorithm>
+#include <array>
 #include <random>
 #include <cstddef>
 #include <optional>
 
+constexpr int fb_max_reveal_recurse{1000};
+
+constexpr std::array<Vec2<int>, 8> adj_coords {{
+    {1,0}, {0,-1}, {-1,0}, {0,1}, {1,1}, {1,-1}, {-1,-1}, {-1,1}
+}};
+
 Board::Board(BoardId id, Vec2<size_t> size, size_t num_mines, unsigned int seed) : 
-    id{id}, size{size}, num_mines{num_mines}, max_reveal_recurse{1000}
+    id{id}, size{size}, num_mines{num_mines}
 {
+    ConfigController& config = ConfigController::getInstance();
+    max_reveal_recurse = config.getLong("SERVER?/BOARD", "max_reveal_recurse", fb_max_reveal_recurse);
     // allocate and initialize the board
     size_t size_n = size.x * size.y;
     flattened_board.reserve(size_n);
@@ -35,13 +45,11 @@ Board::Board(BoardId id, Vec2<size_t> size, size_t num_mines, unsigned int seed)
                 mines[mine_index++] = &tile;
 
                 // delta through all 8 adjacent coords
-                for (int i {-1}; i <= 1; i++) {
-                    for (int j {-1}; j <= 1; j++) {
-                        size_t tar_x = x + i;
-                        size_t tar_y = y + j;
-                        if (!(i == 0 && j == 0) && ValidateCoords(tar_x, tar_y)) {
-                            board[tar_x][tar_y].IncNumAdjacent();
-                        }
+                for (Vec2<int> adj : adj_coords) {
+                    size_t tar_x = x + adj.x;
+                    size_t tar_y = y + adj.y;
+                    if (ValidateCoords(tar_x, tar_y)) {
+                        board[tar_x][tar_y].IncNumAdjacent();
                     }
                 }
             }
@@ -106,12 +114,21 @@ std::optional<bool> Board::Reveal(Vec2<size_t> pos, int recurse_deep) {
     if (!ValidateCoords(pos)) return {};
 
     Tile& tile = board[pos.x][pos.y];
+    if (tile.IsRevealed()) {
+        return {};
+    }
     tile.Reveal();
     n_hidden--;
     if (tile.IsMine()) {
+        for (Tile* mine: mines) {
+            mine->Reveal();
+        }
         return false;
     }
     if (n_hidden == num_mines) {
+        for (Tile* mine: mines) {
+            mine->SetFlagged(true);
+        }
         return true;
     }
     // if empty, delta through all 8 adjacent coords

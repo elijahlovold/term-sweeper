@@ -1,5 +1,6 @@
 #pragma once
 
+#include "config_controller.h"
 #include "utils.h"
 #include "board.h"
 
@@ -8,7 +9,10 @@
 #include <optional>
 #include <vector>
 
-constexpr uint32_t default_color { 0xdddddd };
+// fallbacks, set first by config file
+constexpr uint32_t fb_color {0xdddddd};
+constexpr char fb_symbol_l {'['};
+constexpr char fb_symbol_r {']'};
 
 using PlayerId = uuid;
 
@@ -26,8 +30,11 @@ using PlayersView = std::vector<PlayerSprite>;
 class Player {
 public:
     Player() = delete;
-    Player(PlayerId id): id{id}, active_board{}, pos{0,0}, 
-        symbol_l{'['}, symbol_r{']'}, color{default_color} {
+    Player(PlayerId id): id{id}, active_board{}, pos{0,0} {
+        ConfigController& config = ConfigController::getInstance();
+        color = config.getLong("SERVER/PLAYER", "color", fb_color);
+        symbol_l = config.getChar("SERVER/PLAYER", "symbol_l", fb_symbol_l);
+        symbol_r = config.getChar("SERVER/PLAYER", "symbol_r", fb_symbol_r);
     }
 
     void DeltaPlayer(Vec2<int> delta) { pos += delta; }

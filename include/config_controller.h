@@ -25,6 +25,13 @@ public:
         return _ini.GetValue(section, key, defaultValue);
     }
 
+    char getChar(const char* section,
+                 const char* key,
+                 char defaultValue = ' ') const {
+        const char* res = _ini.GetValue(section, key, "");
+        return res && res[0] != '\0' ? res[0] : defaultValue;
+    }
+
     long getLong(const char* section,
                  const char* key,
                  long defaultValue = 0) const {
