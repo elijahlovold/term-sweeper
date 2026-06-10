@@ -3,7 +3,6 @@
 #include "iface_server.h"
 #include "transport_local.h"
 #include "transport_remote.h"
-#include "server.h"
 #include "player.h"
 #include "tile.h"
 
@@ -12,13 +11,14 @@
 #include <ncpp/NotCurses.hh>
 #include <notcurses/notcurses.h>
 #include <unordered_map>
+#include <optional>
 
 class NCClient {
 public:
-    NCClient(TransportLocal& t);
+    NCClient();
     ~NCClient();
 
-    void RunGame();
+    void RunClient();
     void ThrottledRender();
     bool OpenRemote(std::string_view addr, std::string_view port);
     void CloseRemote(int i);
@@ -33,24 +33,24 @@ private:
         EXIT,
     };
 
-    // server / transports
-    TransportLocal& local_transport;
     // TODO: maybe unordered map would be better
-    std::list<TransportRemote> remote_transports;
+    std::list<TransportRemote> transports;
     TransportABC* active_transport;
     asio::io_context io;
 
     // notcurses
-    notcurses* nc;
+    ncpp::NotCurses nc;
     unsigned rows, cols;
-    ncplane* stdn;
-    ncplane* minefield_layer;
-    ncplane* numline_layer;
+    ncpp::Plane* stdn;
+    ncpp::Plane mine_plane;
+    ncpp::Plane nl_plane;
+
+    // ui elements
+    bool line_left, line_right, line_top, line_bottom;
 
     // game objects
-    bool line_left, line_right, line_top, line_bottom;
-    Vec2<size_t> board_offset;
-    BoardView board_view;
+    std::unordered_map<ChunkSeed, ChunkView> chunk_views;
+    ChunkView GetChunk(ChunkSeed chunk_s) { return chunk_views.at(chunk_s); }
     PlayersView players_view; // client's player is always at [0]
     PlayerId active_player_id;
     BoardId active_board_id;
@@ -69,9 +69,7 @@ private:
     State RunConfig(ncinput ni);
     State RunResults(ncinput ni);
 
-    bool LoadConfig(std::string config_file);
     bool LoadUsers(std::string users_file);
-
 
     inline bool ValidateCoords(size_t x, size_t y) {
         return x < cols && y < rows;
@@ -91,14 +89,16 @@ private:
     void DrawBackground();
 
     bool DrawTile(const TileSprite& sprite, Vec2<size_t> pos);
-    void DrawBoard(const BoardView& b_view);
+    void DrawBoard(const ChunkView& c_view);
 
     bool ClearPlayer(size_t x, size_t y);
     void ClearAllPlayers();
     bool DrawPlayer(const PlayerSprite& player);
     bool DrawPlayers(const PlayersView& players);
-    PlayerSprite GetPlayer();
+    PlayerView GetPlayer();
+
     void DrawLineNumbers();
+    void DrawStrInput(const std::string);
 
     void DrawMenu();
 

@@ -79,13 +79,13 @@ public:
 
     void SetFlagged(bool is_flagged=true) { this->is_flagged = is_flagged; }
     void ToggleFlagged() { is_flagged = !is_flagged; }
-    bool IsFlagged() { return is_flagged; }
+    bool IsFlagged() const { return is_flagged; }
 
     void Reveal() { is_revealed = true; }
-    bool IsRevealed() { return is_revealed; }
+    bool IsRevealed() const { return is_revealed; }
 
     void IncNumAdjacent() { this->num_adjacent++; }
-    int GetNumAdjacent() { return num_adjacent; }
+    int GetNumAdjacent() const { return num_adjacent; }
 
 private:
     Vec2<size_t> pos;

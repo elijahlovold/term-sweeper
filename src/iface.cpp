@@ -19,8 +19,7 @@ ClientRequest DeserializeRequest(ReadBuffer& b) {
         case ClientMsgType::GetPlayers: return ClientGetPlayers::deserialize(b);
         case ClientMsgType::GetPlayerBoards: return ClientGetPlayerBoards::deserialize(b);
         case ClientMsgType::SelectBoard: return ClientSelectBoard::deserialize(b);
-        case ClientMsgType::GetBoard: return ClientGetBoard::deserialize(b);
-        case ClientMsgType::DeltaPlayer: return ClientDeltaPlayer::deserialize(b);
+        case ClientMsgType::GetBoard: return ClientGetChunk::deserialize(b);
         case ClientMsgType::MovePlayer: return ClientMovePlayer::deserialize(b);
         case ClientMsgType::Reveal: return ClientReveal::deserialize(b);
         case ClientMsgType::ToggleFlag:return ClientToggleFlag::deserialize(b);
@@ -41,9 +40,11 @@ ServerResponse DeserializeResponse(ReadBuffer& b) {
 
     switch (idx) {
     case ServerMsgType::Generic: return ServerGeneric::deserialize(b);
-    case ServerMsgType::Board: return ServerBoard::deserialize(b);
+    case ServerMsgType::Board: return ServerChunk::deserialize(b);
+    case ServerMsgType::BoardInfo: return ServerBoardInfo::deserialize(b);
     case ServerMsgType::Players: return ServerPlayers::deserialize(b);
-    case ServerMsgType::GameEnd: return ServerGameEnd{};
+    case ServerMsgType::GameEnd: return ServerGameEnd::deserialize(b);
+    case ServerMsgType::ServerShutdown: return ServerShutdown{};
     default:
         throw std::runtime_error("Invalid ServerResponse index");
     }

@@ -54,6 +54,8 @@ struct Vec2Hash {
 };
 
 using uuid = uint64_t;
+using BoardId = uuid;
+using PlayerId = uuid;
 
 inline uuid GenUuid64() {
     static std::random_device rd;

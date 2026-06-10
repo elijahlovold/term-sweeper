@@ -11,19 +11,36 @@
 // TODO: maybe wrap in a namespace
 //
 struct ClientInit {
-    // TODO: add some form of id
-    void serialize([[maybe_unused]] WriteBuffer& b) const {};
+    PlayerId player_id;
+
+    void serialize(WriteBuffer& b) const {
+        b.write(player_id);
+    };
+    static ClientInit deserialize(ReadBuffer& b) {
+        return ClientInit {
+            .player_id = b.read<PlayerId>()
+        };
+    }
 };
 
 struct ClientQuit {
-    void serialize([[maybe_unused]] WriteBuffer& b) const {};
+    PlayerId player_id;
+
+    void serialize(WriteBuffer& b) const {
+        b.write(player_id);
+    };
+    static ClientQuit deserialize(ReadBuffer& b) {
+        return ClientQuit {
+            .player_id = b.read<PlayerId>()
+        };
+    }
 };
 
 struct ClientNewGame {
     PlayerId player_id;
-    Vec2<size_t> size;
+    size_t size;
     size_t num_mines;
-    unsigned int seed;
+    BoardSeed seed;
 
     void serialize(WriteBuffer& b) const {
         b.write(player_id);
@@ -32,8 +49,12 @@ struct ClientNewGame {
         b.write(seed);
     }
     static ClientNewGame deserialize(ReadBuffer& b) {
-        return ClientNewGame {b.read<PlayerId>(), b.read<Vec2<size_t>>(),
-            b.read<size_t>(), b.read<unsigned int>()};
+        return ClientNewGame {
+            .player_id = b.read<PlayerId>(),
+            .size = b.read<size_t>(),
+            .num_mines = b.read<size_t>(),
+            .seed = b.read<unsigned int>()
+        };
     }
 };
 
@@ -46,7 +67,10 @@ struct ClientLoad {
         b.write(file_name);
     }
     static ClientLoad deserialize(ReadBuffer& b) {
-        return ClientLoad {b.read<PlayerId>(), b.read_string()};
+        return ClientLoad {
+            .player_id = b.read<PlayerId>(),
+            .file_name = b.read_string()
+        };
     }
 };
 
@@ -59,18 +83,26 @@ struct ClientSave {
         b.write(file_name);
     }
     static ClientSave deserialize(ReadBuffer& b) {
-        return ClientSave {b.read<PlayerId>(), b.read_string()};
+        return ClientSave {
+            .player_id = b.read<PlayerId>(),
+            .file_name = b.read_string()
+        };
     }
 };
 
 struct ClientGetPlayers {
-    int bar;
+    PlayerId player_id;
+    ChunkSeed chunk_s;
 
     void serialize(WriteBuffer& b) const {
-        b.write(bar);
+        b.write(player_id);
+        b.write(chunk_s);
     }
     static ClientGetPlayers deserialize(ReadBuffer& b) {
-        return ClientGetPlayers {b.read<int>()};
+        return ClientGetPlayers {
+            .player_id = b.read<PlayerId>(),
+            .chunk_s = b.read<ChunkSeed>()
+        };
     }
 };
 
@@ -80,8 +112,10 @@ struct ClientGetPlayerBoards {
     void serialize(WriteBuffer& b) const {
         b.write(player_id);
     }
-    static ClientGetPlayerBoards deserialize(ReadBuffer& b) {
-        return ClientGetPlayerBoards {b.read<PlayerId>()};
+    static ClientGetPlayerBoards deserialize(ReadBuffer& b){
+        return ClientGetPlayerBoards {
+            .player_id = b.read<PlayerId>()
+        };
     }
 };
 
@@ -94,77 +128,83 @@ struct ClientSelectBoard {
         b.write(board_id);
     }
     static ClientSelectBoard deserialize(ReadBuffer& b) {
-        return ClientSelectBoard {b.read<PlayerId>(), b.read<BoardId>()};
+        return ClientSelectBoard {
+            .player_id = b.read<PlayerId>(),
+            .board_id = b.read<BoardId>()
+        };
     }
 };
 
-struct ClientGetBoard {
+struct ClientGetChunk {
     PlayerId player_id;
-    BoardId board_id;
-    Vec2<size_t> pos;
-    Vec2<size_t> size;
+    ChunkSeed chunk_s;
 
     void serialize(WriteBuffer& b) const {
         b.write(player_id);
-        b.write(board_id);
-        b.write(pos);
-        b.write(size);
+        b.write(chunk_s);
     }
-    static ClientGetBoard deserialize(ReadBuffer& b) {
-        return ClientGetBoard {b.read<PlayerId>(), b.read<BoardId>(), 
-            b.read<Vec2<size_t>>(), b.read<Vec2<size_t>>()};
-    }
-};
-
-struct ClientDeltaPlayer {
-    PlayerId player_id;
-    Vec2<int> delta;
-
-    void serialize(WriteBuffer& b) const {
-        b.write(player_id);
-        b.write(delta);
-    }
-    static ClientDeltaPlayer deserialize(ReadBuffer& b) {
-        return ClientDeltaPlayer {b.read<PlayerId>(), b.read<Vec2<int>>()};
+    static ClientGetChunk deserialize(ReadBuffer& b) {
+        return ClientGetChunk {
+            .player_id = b.read<PlayerId>(),
+            .chunk_s = b.read<ChunkSeed>()
+        };
     }
 };
 
 struct ClientMovePlayer {
     PlayerId player_id;
+    ChunkSeed chunk_s;
     Vec2<size_t> pos;
 
     void serialize(WriteBuffer& b) const {
         b.write(player_id);
+        b.write(chunk_s);
         b.write(pos);
     }
     static ClientMovePlayer deserialize(ReadBuffer& b) {
-        return ClientMovePlayer {b.read<PlayerId>(), b.read<Vec2<size_t>>()};
+        return ClientMovePlayer {
+            .player_id = b.read<PlayerId>(),
+            .chunk_s = b.read<ChunkSeed>(),
+            .pos = b.read<Vec2<size_t>>()
+        };
     }
 };
 
 struct ClientReveal {
     PlayerId player_id;
+    ChunkSeed chunk_s;
     Vec2<size_t> pos;
 
     void serialize(WriteBuffer& b) const {
         b.write(player_id);
+        b.write(chunk_s);
         b.write(pos);
     }
     static ClientReveal deserialize(ReadBuffer& b) {
-        return ClientReveal {b.read<PlayerId>(), b.read<Vec2<size_t>>()};
+        return ClientReveal {
+            .player_id = b.read<PlayerId>(),
+            .chunk_s = b.read<ChunkSeed>(),
+            .pos = b.read<Vec2<size_t>>()
+        };
     }
 };
 
 struct ClientToggleFlag {
     PlayerId player_id;
+    ChunkSeed chunk_s;
     Vec2<size_t> pos;
 
     void serialize(WriteBuffer& b) const {
         b.write(player_id);
+        b.write(chunk_s);
         b.write(pos);
     }
     static ClientToggleFlag deserialize(ReadBuffer& b) {
-        return ClientToggleFlag {b.read<PlayerId>(), b.read<Vec2<size_t>>()};
+        return ClientToggleFlag {
+            .player_id = b.read<PlayerId>(),
+            .chunk_s = b.read<ChunkSeed>(),
+            .pos = b.read<Vec2<size_t>>()
+        };
     }
 };
 
@@ -177,8 +217,7 @@ using ClientRequest = std::variant<
     ClientGetPlayers,
     ClientGetPlayerBoards,
     ClientSelectBoard,
-    ClientGetBoard,
-    ClientDeltaPlayer,
+    ClientGetChunk,
     ClientMovePlayer,
     ClientReveal,
     ClientToggleFlag
@@ -194,10 +233,9 @@ enum class ClientMsgType : uint8_t {
     GetPlayerBoards = 6,
     SelectBoard     = 7,
     GetBoard        = 8,
-    DeltaPlayer     = 9,
-    MovePlayer      = 10,
-    Reveal          = 11,
-    ToggleFlag      = 12,
+    MovePlayer      = 9,
+    Reveal          = 10,
+    ToggleFlag      = 11,
 };
 
 void SerializeRequest(const ClientRequest& req, WriteBuffer& b);

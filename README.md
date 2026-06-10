@@ -1,7 +1,7 @@
-# Term Sweeper
+# Vim Sweeper
 Vim-based multiplayer tui minesweeper
 
-![Term Sweeper](./images/version_01.png)
+![Vim Sweeper](./images/version_01.png)
 
 # Base Features
 * save sessions

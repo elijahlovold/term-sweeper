@@ -1,12 +1,22 @@
 #pragma once
 
 #include "SimpleIni.h"
+#include "config_defaults.h"
 
 #include <string>
 #include <mutex>
+#include <filesystem>
+#include <fstream>
 
 class ConfigController {
 public:
+    static void EnsureConfigExists(const std::string& path) {
+        if (!std::filesystem::exists(path)) {
+            std::ofstream out{path};
+            out << DEFAULT_CONFIG;
+        }
+    }
+
     static ConfigController& getInstance() {
         static ConfigController instance;
         return instance;
